@@ -158,17 +158,35 @@
   /* task rows */
   .row-wrap { position: relative; overflow: hidden; }
   .row-wrap + .row-wrap .row { border-top: 1px solid var(--hairline); }
-  .row-actions { position: absolute; inset: 0; display: flex; justify-content: space-between; opacity: 0; pointer-events: none; }
-  .row-wrap.armed .row-actions { opacity: 1; pointer-events: auto; }
-  .row-act { width: 100px; border: 0; font-family: inherit; font-size: 13px; font-weight: 600; color: #fff; display: flex; align-items: center; cursor: pointer; }
-  .row-act.complete { background: var(--good); justify-content: flex-start; padding-left: 20px; }
-  .row-act.delete { background: var(--warn); justify-content: flex-end; padding-right: 20px; }
+  /* revealed under the row while dragging; colour follows the direction */
+  .row-underlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; color: #fff; font-size: 13.5px; font-weight: 600;
+    background: var(--track); opacity: 0;
+  }
+  .row-wrap.armed .row-underlay { opacity: 1; }
+  .row-underlay.dir-defer { background: var(--accent); }
+  .row-underlay.dir-complete { background: var(--good); }
+  /* opacity is driven from JS alongside the direction class, so the two can't disagree */
+  .ul-side { display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity 0.12s ease, transform 0.12s ease; }
+  .row-underlay.past .ul-side { transform: scale(1.08); }
+
+  /* brief confirmation that replaces the row once the gesture commits */
+  .row-flash {
+    position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
+    font-size: 14.5px; font-weight: 700; color: #fff; opacity: 0; pointer-events: none;
+    transition: opacity 0.16s ease;
+  }
+  .row-wrap.flash-complete .row-flash { background: var(--good); }
+  .row-wrap.flash-defer .row-flash { background: var(--accent); }
+  .row-wrap.flashing .row-flash { opacity: 1; }
   .row {
     position: relative; display: flex; align-items: center; gap: 12px;
     padding: 13px 16px; background: var(--surface); touch-action: pan-y;
     transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .row.dragging { transition: none; }
+  .row-wrap.flashing .row { opacity: 0; }
   .check {
     width: 22px; height: 22px; border-radius: 999px; flex-shrink: 0; padding: 0;
     border: 2px solid var(--c); background: transparent; cursor: pointer;
@@ -409,9 +427,9 @@
       v: 1,
       projects: [{ id: pid, name: 'Getting Started', shape: 'square' }],
       tasks: [
-        { id: uid(), title: 'Swipe me right to complete', project: pid, priority: 'med', due: todayKey(), done: false },
-        { id: uid(), title: 'Swipe me left to delete', project: pid, priority: 'low', due: todayKey(), done: false },
-        { id: uid(), title: 'Tap + to add your own task', project: null, priority: 'high', due: todayKey(), done: false },
+        { id: uid(), title: 'Swipe me left to complete', project: pid, priority: 'med', due: todayKey(), done: false },
+        { id: uid(), title: 'Swipe me right to push to tomorrow', project: pid, priority: 'med', due: todayKey(), done: false },
+        { id: uid(), title: 'Press and hold me to delete', project: null, priority: 'med', due: todayKey(), done: false },
       ],
       history: {},
     };
@@ -538,11 +556,14 @@
     const o = opts || {};
     const p = t.project ? projectById(t.project) : null;
     const meta = dueLabel(taskOff(t), t.done) + (p && !o.hideProject ? ' · ' + p.name : '');
+    const arrow = '<svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M2 7.5h11M8.5 3l4.5 4.5-4.5 4.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const tick = '<svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M2.5 8l3.5 3.5L12.5 4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return '<div class="row-wrap" data-row="' + t.id + '">' +
-      '<div class="row-actions">' +
-        '<button class="row-act complete" data-complete="' + t.id + '">' + (t.done ? 'Reopen' : 'Complete') + '</button>' +
-        '<button class="row-act delete" data-delete="' + t.id + '">Delete</button>' +
+      '<div class="row-underlay">' +
+        '<span class="ul-side ul-left">' + arrow + 'Tomorrow</span>' +
+        '<span class="ul-side ul-right">' + (t.done ? 'Reopen' : 'Complete') + tick + '</span>' +
       '</div>' +
+      '<div class="row-flash"></div>' +
       '<div class="row' + (t.done ? ' is-done' : '') + '" data-drag="' + t.id + '">' +
         '<button class="check' + (t.done ? ' done' : '') + '" style="--c:' + PRI[t.priority] + '" data-toggle="' + t.id + '" aria-label="Toggle ' + esc(t.title) + '">' +
           '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.2l2.6 2.6L10 3.2"/></svg></button>' +
@@ -822,45 +843,107 @@
     $('scroller').scrollTop = keepScroll ? y : 0;
     $('navbar').classList.toggle('solid', $('scroller').scrollTop > 20);
     renderNav(); renderTabs(); renderSheet(); updateFab();
-    openRow = null;
   }
 
   /* ---------------- swipe ---------------- */
-  const MAXX = 100, SNAP = 62;
-  let drag = null, openRow = null, suppressClick = false;
-  function restRow(el) {
-    el.style.transform = 'translateX(0px)'; el.__off = 0;
+  let drag = null, suppressClick = false;
+  const taskById = (id) => data.tasks.filter((x) => x.id === id)[0];
+  // past this much travel the gesture fires on release; below it the row springs back
+  const threshold = (w) => Math.max(78, Math.min(120, w * 0.32));
+
+  function springBack(el) {
+    el.style.transition = '';
+    el.style.transform = 'translateX(0px)';
     const wrap = el.parentElement;
-    setTimeout(function () { if ((el.__off || 0) === 0) wrap.classList.remove('armed'); }, 280);
+    setTimeout(function () { if (!el.__busy) wrap.classList.remove('armed'); }, 260);
   }
-  function closeOpenRow() { if (openRow) { restRow(openRow); openRow = null; } }
+
+  function commitSwipe(el, dir) {
+    if (el.__busy) return;
+    const wrap = el.parentElement;
+    const t = taskById(wrap.dataset.row);
+    if (!t) { springBack(el); return; }
+    el.__busy = true;
+
+    let label;
+    if (dir === 'complete') {
+      label = t.done ? 'Reopened' : 'Completed!';
+      t.done = !t.done;
+      bump(t.done ? 1 : -1);
+    } else {
+      // an overdue task pushes to tomorrow, not to another past date
+      const off = taskOff(t);
+      const newOff = ((off === null || off < 0) ? 0 : off) + 1;
+      t.due = keyForOffset(newOff);
+      label = newOff === 1 ? 'Pushed to tomorrow' : 'Pushed to ' + fmtOff(newOff, { weekday: 'long' });
+    }
+    save();   // persist immediately; only the redraw is delayed for the flash
+
+    const w = wrap.offsetWidth + 24;
+    el.style.transition = 'transform 0.20s cubic-bezier(0.4, 0, 1, 1)';
+    el.style.transform = 'translateX(' + (dir === 'complete' ? -w : w) + 'px)';
+    wrap.querySelector('.row-flash').textContent = label;
+    wrap.classList.add('flash-' + dir);
+    setTimeout(function () { wrap.classList.add('flashing'); }, 170);
+    setTimeout(function () { render(true); }, 880);
+  }
 
   $('scroller').addEventListener('pointerdown', function (e) {
     const row = e.target.closest('.row[data-drag]');
-    if (!row) return;
-    if (openRow && openRow !== row) closeOpenRow();
-    drag = { el: row, x: e.clientX, base: openRow === row ? (row.__off || 0) : 0, moved: false };
-    row.classList.add('dragging'); row.parentElement.classList.add('armed');
+    if (!row || row.__busy) return;
+    drag = { el: row, x: e.clientX, y: e.clientY, moved: false, dir: null };
+    row.classList.add('dragging');
+    // long-press is the way to delete now that neither swipe direction does
+    drag.hold = setTimeout(function () {
+      if (!drag || drag.moved) return;
+      const held = drag.el;
+      drag = null;
+      held.classList.remove('dragging');
+      held.style.transform = 'translateX(0px)';
+      askDelete(held.parentElement.dataset.row);
+    }, 550);
   });
+
   $('scroller').addEventListener('pointermove', function (e) {
     if (!drag) return;
     const dx = e.clientX - drag.x;
-    if (!drag.moved && Math.abs(dx) < 5) return;
-    drag.moved = true;
-    const off = Math.max(-MAXX, Math.min(MAXX, drag.base + dx));
-    drag.el.__off = off;
-    drag.el.style.transform = 'translateX(' + off + 'px)';
+    const dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 6) {
+        if (Math.abs(dy) > 10) { clearTimeout(drag.hold); drag.el.classList.remove('dragging'); drag = null; }
+        return;
+      }
+      drag.moved = true;
+      clearTimeout(drag.hold);
+      drag.el.parentElement.classList.add('armed');
+    }
+    const under = drag.el.parentElement.querySelector('.row-underlay');
+    const dir = dx < 0 ? 'complete' : 'defer';
+    if (dir !== drag.dir) {
+      drag.dir = dir;
+      under.classList.remove('dir-complete', 'dir-defer');
+      under.classList.add('dir-' + dir);
+      under.querySelector('.ul-left').style.opacity = dir === 'defer' ? '1' : '0';
+      under.querySelector('.ul-right').style.opacity = dir === 'complete' ? '1' : '0';
+    }
+    under.classList.toggle('past', Math.abs(dx) >= threshold(drag.el.parentElement.offsetWidth));
+    drag.el.style.transform = 'translateX(' + dx + 'px)';
   });
-  function endDrag() {
+
+  function endDrag(e) {
     if (!drag) return;
+    clearTimeout(drag.hold);
     const el = drag.el;
     el.classList.remove('dragging');
-    const off = el.__off || 0;
-    const snapped = off > SNAP ? MAXX : off < -SNAP ? -MAXX : 0;
-    if (snapped === 0) { restRow(el); openRow = null; }
-    else { el.__off = snapped; el.style.transform = 'translateX(' + snapped + 'px)'; openRow = el; }
-    if (drag.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 60); }
+    const dx = (e && e.clientX != null ? e.clientX : drag.x) - drag.x;
+    const moved = drag.moved;
     drag = null;
+    if (moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 60); }
+    if (moved && Math.abs(dx) >= threshold(el.parentElement.offsetWidth)) {
+      commitSwipe(el, dx < 0 ? 'complete' : 'defer');
+    } else {
+      springBack(el);
+    }
   }
   $('scroller').addEventListener('pointerup', endDrag);
   $('scroller').addEventListener('pointercancel', endDrag);
@@ -877,10 +960,15 @@
     save(); render(true);
   }
   function deleteTask(id) {
-    const t = data.tasks.filter((x) => x.id === id)[0];
+    const t = taskById(id);
     if (t && t.done) bump(-1);
     data.tasks = data.tasks.filter((x) => x.id !== id);
     save(); render(true);
+  }
+  function askDelete(id) {
+    const t = taskById(id);
+    if (!t) return;
+    if (confirm('Delete "' + t.title + '"?')) deleteTask(id);
   }
 
   document.addEventListener('click', function (e) {
@@ -902,10 +990,6 @@
 
     const tog = e.target.closest('[data-toggle]');
     if (tog) { toggleTask(tog.dataset.toggle); return; }
-    const comp = e.target.closest('[data-complete]');
-    if (comp) { toggleTask(comp.dataset.complete); return; }
-    const del = e.target.closest('[data-delete]');
-    if (del) { deleteTask(del.dataset.delete); return; }
 
     const delP = e.target.closest('[data-del-project]');
     if (delP) {
@@ -918,7 +1002,6 @@
       save(); state.push = null; render(); return;
     }
 
-    if (openRow && !e.target.closest('.row-wrap')) { closeOpenRow(); return; }
     if (e.target.closest('[data-new-project]')) { openSheet('project'); return; }
     if (e.target.closest('#fab')) { openSheet('task', state.push || null); return; }
     if (e.target.closest('[data-close-sheet]')) { closeSheet(); return; }
