@@ -1,5 +1,5 @@
 // Bump CACHE whenever the app shell changes, or phones keep serving the old build.
-const CACHE = "tracker-v8";
+const CACHE = "tracker-v9";
 const FILES = ["index.html", "manifest.json", "icon.png", "icon-maskable.png"];
 
 self.addEventListener("install", (event) => {

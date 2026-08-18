@@ -38,6 +38,7 @@
     /* category hues — kept far from warn(30)/good(155)/accent(220) so they never
        read as overdue or completed at a glance */
     --cat-buy: oklch(0.52 0.16 300);
+    --cat-comm: oklch(0.58 0.13 85);
     --bar-blur: oklch(0.98 0.003 240 / 0.94);
     --sheet: oklch(0.975 0.003 240);
     --field: oklch(1 0 0);
@@ -68,6 +69,7 @@
       --heat3: oklch(0.61 0.11 220);
       --heat4: oklch(0.76 0.12 220);
       --cat-buy: oklch(0.76 0.14 300);
+      --cat-comm: oklch(0.80 0.12 88);
       --bar-blur: oklch(0.19 0.008 250 / 0.94);
       --sheet: oklch(0.205 0.008 250);
       --field: oklch(0.26 0.008 250);
@@ -565,6 +567,13 @@
       // Deliberately narrow: 'get' and 'pick up' catch far too much to be useful.
       // 'order' excludes "order of ...", where it means sequence, not purchase.
       test: /\b(?:buy(?:s|ing)?|bought|purchase[sd]?|purchasing|order(?:s|ed|ing)?(?!\s+of\b)|shop(?:s|ping)?|grocer(?:y|ies)|restock|refill)\b/i,
+    },
+    {
+      id: 'comm',
+      label: 'Calls & messages',
+      color: 'var(--cat-comm)',
+      // 'text' skips "text on/of/in/for/from ...", where it means words on a page
+      test: /\b(?:call(?:s|ed|ing)?|phone(?:s|d|ing)?|e-?mail(?:s|ed|ing)?|message(?:s|d)?|messaging|msg|text(?:s|ed|ing)?\b(?!\s+(?:on|of|in|for|from)\b)|repl(?:y|ies|ied|ying)|respond(?:s|ed|ing)?|voicemail|follow[- ]?up|dm)\b/i,
     },
   ];
   function categoryOf(t) {
