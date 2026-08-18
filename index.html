@@ -202,6 +202,13 @@
   .row.is-done .row-title { text-decoration: line-through; opacity: 0.42; }
   .row.is-done .row-meta { opacity: 0.55; }
   .row-meta { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+  /* push pressure: quiet at first, then asks to be noticed */
+  .row-push {
+    display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px;
+    font-family: var(--font-num); font-size: 10.5px; font-weight: 600;
+    background: var(--track); color: var(--ink-2);
+  }
+  .row-push.hot { background: var(--warn); color: #fff; }
   .row-shape { flex-shrink: 0; width: 9px; height: 9px; background: var(--accent); opacity: 0.85; }
 
   /* calendar */
@@ -312,6 +319,16 @@
   .meter-top b { font-family: var(--font-num); font-weight: 500; color: var(--ink-3); font-size: 12px; flex-shrink: 0; }
   .meter-track { height: 7px; background: var(--heat0); border-radius: 99px; overflow: hidden; }
   .meter-track > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .stuck { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .stuck span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stuck b { font-family: var(--font-num); font-size: 12px; font-weight: 600; color: var(--ink-2); flex-shrink: 0; }
+  .stuck b.hot { color: var(--warn); }
+  .hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.45; margin: 8px 4px 0; }
+  .data-btn {
+    width: 100%; margin-top: 12px; padding: 12px; border-radius: 13px; border: 0;
+    background: var(--accent-tint); color: var(--accent); font-family: inherit;
+    font-size: 14.5px; font-weight: 600; cursor: pointer;
+  }
 
   /* fab + tab bar */
   .fab {
@@ -357,6 +374,7 @@
   }
   .field::placeholder { color: var(--ink-3); }
   .field:focus { border-color: var(--accent); }
+  .field.mono { font-family: var(--font-num); font-size: 11px; line-height: 1.45; resize: none; }
   .field-label { font-size: 11.5px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.07em; margin: 17px 2px 8px; }
   /* only shown when adding from inside a project, so the assignment isn't invisible */
   .sheet-context { display: none; align-items: center; gap: 7px; margin: 14px 2px 0; font-size: 13px; color: var(--ink-2); }
@@ -407,6 +425,11 @@
       <div id="projectFields">
         <div class="field-label">Marker</div>
         <div class="opts" id="optShape"></div>
+      </div>
+      <div id="dataFields">
+        <div class="hint" style="margin:0 2px 8px">This text is your whole tracker. Copy it somewhere safe — or paste an older backup over it and restore.</div>
+        <textarea class="field mono" id="dataInput" rows="7" spellcheck="false" autocomplete="off"></textarea>
+        <button class="data-btn" id="restoreBtn" style="margin-top:10px">Restore from this text</button>
       </div>
       <button class="submit" id="submitBtn">Add Task</button>
     </div>
@@ -529,6 +552,8 @@
   };
 
   const PRI = { high: 'var(--warn)', med: 'var(--accent)', low: 'var(--ink-3)' };
+  const PUSH_SHOW = 2;   // start showing the count once it's a pattern, not a one-off
+  const PUSH_NAG = 4;    // and start questioning the task itself
   const SHAPES = ['square', 'circle', 'diamond', 'notch'];
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -557,6 +582,10 @@
     const o = opts || {};
     const p = t.project ? projectById(t.project) : null;
     const meta = dueLabel(taskOff(t), t.done) + (p && !o.hideProject ? ' · ' + p.name : '');
+    const pushes = t.pushes || 0;
+    const pushTag = (pushes >= PUSH_SHOW && !t.done)
+      ? '<span class="row-push' + (pushes >= PUSH_NAG ? ' hot' : '') + '">pushed ' + pushes + '×</span>'
+      : '';
     const arrow = '<svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M2 7.5h11M8.5 3l4.5 4.5-4.5 4.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const tick = '<svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M2.5 8l3.5 3.5L12.5 4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return '<div class="row-wrap" data-row="' + t.id + '">' +
@@ -568,7 +597,8 @@
       '<div class="row' + (t.done ? ' is-done' : '') + '" data-drag="' + t.id + '">' +
         '<button class="check' + (t.done ? ' done' : '') + '" style="--c:' + PRI[t.priority] + '" data-toggle="' + t.id + '" aria-label="Toggle ' + esc(t.title) + '">' +
           '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.2l2.6 2.6L10 3.2"/></svg></button>' +
-        '<div class="row-body"><div class="row-title">' + esc(t.title) + '</div><div class="row-meta">' + esc(meta) + '</div></div>' +
+        '<div class="row-body"><div class="row-title">' + esc(t.title) + '</div>' +
+        '<div class="row-meta">' + esc(meta) + pushTag + '</div></div>' +
         (p && o.showShape ? '<span class="row-shape" style="' + shapeCSS(p.shape) + '"></span>' : '') +
       '</div></div>';
   }
@@ -743,6 +773,25 @@
         '<span class="hm-scale">Less<i class="cell s0"></i><i class="cell s1"></i><i class="cell s2"></i><i class="cell s3"></i><i class="cell s4"></i>More</span>' +
       '</div></div>' +
       (data.projects.length ? '<div class="sec-label">Project progress</div><div class="cats">' + projRows + '</div>' : '') +
+
+      // the tasks you keep avoiding are worth seeing together
+      (function () {
+        const stuck = data.tasks.filter((t) => !t.done && (t.pushes || 0) >= PUSH_SHOW)
+          .sort((a, b) => (b.pushes || 0) - (a.pushes || 0)).slice(0, 6);
+        if (!stuck.length) return '';
+        return '<div class="sec-label">Keeps getting pushed <span class="n">' + stuck.length + '</span></div>' +
+          '<div class="cats">' + stuck.map(function (t) {
+            return '<div class="stuck"><span>' + esc(t.title) + '</span>' +
+              '<b class="' + ((t.pushes || 0) >= PUSH_NAG ? 'hot' : '') + '">' + t.pushes + '×</b></div>';
+          }).join('') + '</div>' +
+          '<div class="hint">Pushed four times or more usually means the task is too big — try splitting it.</div>';
+      })() +
+
+      '<div class="sec-label">Your data</div>' +
+      '<div class="cats">' +
+        '<div class="hint" style="margin:0">Everything lives on this device only. Keep a backup.</div>' +
+        '<button class="data-btn" data-open-data>Back up or restore</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -793,13 +842,20 @@
   function renderSheet() {
     $('sheetWrap').classList.toggle('open', state.sheet);
     if (!state.sheet) return;
-    const isProject = state.sheetMode === 'project';
-    $('sheetTitle').textContent = isProject ? 'New Project' : 'New Task';
+    const mode = state.sheetMode;
+    const isProject = mode === 'project';
+    const isData = mode === 'data';
+
+    $('sheetTitle').textContent = isData ? 'Back up or restore' : isProject ? 'New Project' : 'New Task';
+    $('titleInput').style.display = isData ? 'none' : '';
     $('titleInput').placeholder = isProject ? 'Project name' : 'What needs doing?';
-    $('taskFields').style.display = isProject ? 'none' : '';
+    $('taskFields').style.display = (isProject || isData) ? 'none' : '';
     $('projectFields').style.display = isProject ? '' : 'none';
-    $('submitBtn').textContent = isProject ? 'Create Project' : 'Add Task';
-    $('submitBtn').classList.toggle('ready', state.nTitle.trim().length > 0);
+    $('dataFields').style.display = isData ? '' : 'none';
+    $('submitBtn').textContent = isData ? 'Copy backup' : isProject ? 'Create Project' : 'Add Task';
+    $('submitBtn').classList.toggle('ready', isData || state.nTitle.trim().length > 0);
+
+    if (isData) return;
     if (isProject) {
       $('optShape').innerHTML = SHAPES.map((s) => '<button class="shape-opt' + (state.nShape === s ? ' on' : '') +
         '" data-nshape="' + s + '" aria-label="' + s + '"><i style="' + shapeCSS(s) + '"></i></button>').join('');
@@ -821,7 +877,58 @@
     setTimeout(() => $('titleInput').focus(), 60);
   }
   function closeSheet() { state.sheet = false; renderSheet(); updateFab(); }
+
+  /* ---------------- backup / restore ---------------- */
+  function backupText() {
+    return JSON.stringify({ app: 'project-tracker', v: 1, exportedAt: new Date().toISOString(), data: data }, null, 2);
+  }
+  function openData() {
+    state.sheet = true; state.sheetMode = 'data'; state.nTitle = '';
+    renderSheet();
+    $('dataInput').value = backupText();
+    updateFab();
+  }
+  async function copyBackup() {
+    const text = $('dataInput').value;
+    const name = 'tracker-backup-' + todayKey() + '.json';
+    // the iOS share sheet is the best home for this — Files, Notes, AirDrop
+    try {
+      if (navigator.canShare && typeof File === 'function') {
+        const file = new File([text], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'Tracker backup' });
+          return;
+        }
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try {
+      await navigator.clipboard.writeText(text);
+      alert('Backup copied (' + data.tasks.length + ' tasks). Paste it somewhere safe.');
+      return;
+    } catch (e) {}
+    $('dataInput').focus(); $('dataInput').select();
+    alert('Select the text above and copy it manually.');
+  }
+  function restoreBackup() {
+    let parsed;
+    try { parsed = JSON.parse($('dataInput').value); }
+    catch (e) { alert("That isn't valid backup text — check it copied completely."); return; }
+    const d = (parsed && parsed.data) ? parsed.data : parsed;
+    if (!d || !Array.isArray(d.tasks) || !Array.isArray(d.projects)) {
+      alert("That doesn't look like a tracker backup."); return;
+    }
+    if (!confirm('Replace everything on this device with this backup?\n\n' +
+      d.tasks.length + ' tasks, ' + d.projects.length + ' projects.\n' +
+      'Your current ' + data.tasks.length + ' tasks will be gone.')) return;
+    data = { v: 1, tasks: d.tasks, projects: d.projects, history: d.history || {} };
+    save();
+    state.sheet = false; state.push = null; state.tab = 'today';
+    render();
+    alert('Restored.');
+  }
+
   function submitSheet() {
+    if (state.sheetMode === 'data') { copyBackup(); return; }
     const title = state.nTitle.trim();
     if (!title) return;
     if (state.sheetMode === 'project') {
@@ -889,7 +996,11 @@
       const off = taskOff(t);
       const newOff = ((off === null || off < 0) ? 0 : off) + 1;
       t.due = keyForOffset(newOff);
-      label = newOff === 1 ? 'Pushed to tomorrow' : 'Pushed to ' + fmtOff(newOff, { weekday: 'long' });
+      t.pushes = (t.pushes || 0) + 1;
+      // repeatedly deferred usually means too big, so say so instead of staying neutral
+      label = t.pushes >= PUSH_NAG
+        ? 'Pushed ' + t.pushes + '× — break it up?'
+        : (newOff === 1 ? 'Pushed to tomorrow' : 'Pushed to ' + fmtOff(newOff, { weekday: 'long' }));
     }
     save();   // persist immediately; only the redraw is delayed for the flash
 
@@ -1024,6 +1135,8 @@
       save(); state.push = null; render(); return;
     }
 
+    if (e.target.closest('[data-open-data]')) { openData(); return; }
+    if (e.target.closest('#restoreBtn')) { restoreBackup(); return; }
     if (e.target.closest('[data-new-project]')) { openSheet('project'); return; }
     if (e.target.closest('#fab')) { openSheet('task', state.push || null); return; }
     if (e.target.closest('[data-close-sheet]')) { closeSheet(); return; }
