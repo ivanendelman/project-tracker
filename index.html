@@ -339,10 +339,17 @@
   .field::placeholder { color: var(--ink-3); }
   .field:focus { border-color: var(--accent); }
   .field-label { font-size: 11.5px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.07em; margin: 17px 2px 8px; }
+  /* only shown when adding from inside a project, so the assignment isn't invisible */
+  .sheet-context { display: none; align-items: center; gap: 7px; margin: 14px 2px 0; font-size: 13px; color: var(--ink-2); }
+  .sheet-context.on { display: flex; }
+  .sheet-context i { display: block; width: 10px; height: 10px; background: var(--accent); flex-shrink: 0; }
   .opts { display: flex; gap: 7px; flex-wrap: wrap; }
   .opt { padding: 8px 14px; border-radius: 999px; font-family: inherit; font-size: 13px; font-weight: 500; background: var(--surface); color: var(--ink-2); border: 1px solid var(--hairline); cursor: pointer; }
   .opt.on { background: var(--accent-tint); color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .opt.grow { flex: 1; text-align: center; }
+  /* four due options, one row, no wrap even on a 375px phone */
+  .opts.row4 { flex-wrap: nowrap; gap: 6px; }
+  .opts.row4 .opt { flex: 1; text-align: center; padding: 10px 2px; font-size: 12.5px; white-space: nowrap; }
   .submit { width: 100%; margin-top: 20px; padding: 15px; border-radius: 16px; border: 0; background: var(--track); color: var(--ink-3); font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
   .submit.ready { background: var(--accent); color: #fff; }
   .submit.ready:active { background: var(--accent-press); }
@@ -374,12 +381,9 @@
       </div>
       <input class="field" id="titleInput" placeholder="What needs doing?" autocomplete="off" />
       <div id="taskFields">
-        <div class="field-label">Project</div>
-        <div class="opts" id="optProject"></div>
-        <div class="field-label">Priority</div>
-        <div class="opts" id="optPriority"></div>
+        <div class="sheet-context" id="sheetContext"></div>
         <div class="field-label">Due</div>
-        <div class="opts" id="optDue"></div>
+        <div class="opts row4" id="optDue"></div>
       </div>
       <div id="projectFields">
         <div class="field-label">Marker</div>
@@ -502,7 +506,7 @@
   const state = {
     tab: 'today', push: null, selDay: 0, monthOff: 0, heatSel: null,
     sheet: false, sheetMode: 'task',
-    nTitle: '', nProject: null, nPriority: 'med', nDue: 'today', nShape: 'square',
+    nTitle: '', nProject: null, nDue: 'today', nShape: 'square',
   };
 
   const PRI = { high: 'var(--warn)', med: 'var(--accent)', low: 'var(--ink-3)' };
@@ -766,17 +770,18 @@
         '" data-nshape="' + s + '" aria-label="' + s + '"><i style="' + shapeCSS(s) + '"></i></button>').join('');
       return;
     }
-    $('optProject').innerHTML = [{ id: null, name: 'None' }].concat(data.projects).map((p) =>
-      '<button class="opt' + (state.nProject === p.id ? ' on' : '') + '" data-np="' + (p.id || '') + '">' + esc(p.name) + '</button>').join('');
-    $('optPriority').innerHTML = ['low', 'med', 'high'].map((p) =>
-      '<button class="opt grow' + (state.nPriority === p ? ' on' : '') + '" data-npri="' + p + '">' + p.charAt(0).toUpperCase() + p.slice(1) + '</button>').join('');
+    const ctx = state.nProject ? projectById(state.nProject) : null;
+    const ctxEl = $('sheetContext');
+    ctxEl.classList.toggle('on', !!ctx);
+    ctxEl.innerHTML = ctx ? '<i style="' + shapeCSS(ctx.shape) + '"></i>Adding to ' + esc(ctx.name) : '';
+
     $('optDue').innerHTML = [{ id: 'today', label: 'Today' }, { id: 'tomorrow', label: 'Tomorrow' }, { id: 'week', label: 'In a week' }, { id: 'none', label: 'No date' }].map((d) =>
       '<button class="opt' + (state.nDue === d.id ? ' on' : '') + '" data-ndue="' + d.id + '">' + d.label + '</button>').join('');
   }
   function openSheet(mode, preProject) {
     state.sheet = true; state.sheetMode = mode || 'task';
     state.nTitle = ''; state.nProject = preProject || null;
-    state.nPriority = 'med'; state.nDue = 'today'; state.nShape = 'square';
+    state.nDue = 'today'; state.nShape = 'square';
     renderSheet(); $('titleInput').value = ''; updateFab();
     setTimeout(() => $('titleInput').focus(), 60);
   }
@@ -792,7 +797,10 @@
     }
     const dueMap = { today: 0, tomorrow: 1, week: 7 };
     data.tasks.push({
-      id: uid(), title: title, project: state.nProject, priority: state.nPriority,
+      id: uid(), title: title,
+      // project comes from context (the + inside a project), not a picker
+      project: state.nProject,
+      priority: 'med',
       due: state.nDue === 'none' ? null : keyForOffset(dueMap[state.nDue]), done: false,
     });
     save(); state.sheet = false; render();
@@ -916,10 +924,6 @@
     if (e.target.closest('[data-close-sheet]')) { closeSheet(); return; }
     if (e.target.closest('#submitBtn')) { submitSheet(); return; }
 
-    const np = e.target.closest('[data-np]');
-    if (np) { state.nProject = np.dataset.np || null; renderSheet(); return; }
-    const npri = e.target.closest('[data-npri]');
-    if (npri) { state.nPriority = npri.dataset.npri; renderSheet(); return; }
     const ndue = e.target.closest('[data-ndue]');
     if (ndue) { state.nDue = ndue.dataset.ndue; renderSheet(); return; }
     const nsh = e.target.closest('[data-nshape]');
