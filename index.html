@@ -187,11 +187,10 @@
   .row {
     position: relative; display: flex; align-items: center; gap: 12px;
     padding: 13px 16px; background: var(--surface); touch-action: pan-y;
-    transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+    transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.16s ease;
   }
   .row.dragging { transition: none; }
   .row-wrap.flashing .row { opacity: 0; }
-  .row-wrap.leaving { transition: opacity 0.22s ease; opacity: 0; }
   .check {
     width: 22px; height: 22px; border-radius: 999px; flex-shrink: 0; padding: 0;
     border: 2px solid var(--c); background: transparent; cursor: pointer;
@@ -1005,6 +1004,15 @@
     setTimeout(function () { if (!el.__busy) wrap.classList.remove('armed'); }, 260);
   }
 
+  // Shared confirmation: the row is replaced by a coloured banner, then the list
+  // redraws. Used by both the swipe and the checkbox so completing always says so.
+  function flashRow(wrap, kind, label, startMs, holdMs) {
+    wrap.querySelector('.row-flash').textContent = label;
+    wrap.classList.add('flash-' + kind);
+    setTimeout(function () { wrap.classList.add('flashing'); }, startMs);
+    setTimeout(function () { render(true); }, holdMs);
+  }
+
   function commitSwipe(el, dir) {
     if (el.__busy) return;
     const wrap = el.parentElement;
@@ -1033,10 +1041,8 @@
     const w = wrap.offsetWidth + 24;
     el.style.transition = 'transform 0.20s cubic-bezier(0.4, 0, 1, 1)';
     el.style.transform = 'translateX(' + (dir === 'complete' ? -w : w) + 'px)';
-    wrap.querySelector('.row-flash').textContent = label;
-    wrap.classList.add('flash-' + dir);
-    setTimeout(function () { wrap.classList.add('flashing'); }, 170);
-    setTimeout(function () { render(true); }, 880);
+    // hold the banner until the row has finished sliding clear
+    flashRow(wrap, dir, label, 170, 880);
   }
 
   $('scroller').addEventListener('pointerdown', function (e) {
@@ -1106,14 +1112,17 @@
   function toggleTask(id) {
     const t = taskById(id);
     if (!t) return;
+    const wrap = document.querySelector('.row-wrap[data-row="' + id + '"]');
+    if (wrap && wrap.classList.contains('flashing')) return;   // already confirming
+
     t.done = !t.done;
     bump(t.done ? 1 : -1);   // streaks and charts are earned, not seeded
     save();
-    // on Today a completed task leaves the list, so fade it instead of blinking out
-    const wrap = document.querySelector('.row-wrap[data-row="' + id + '"]');
-    if (t.done && wrap && state.tab === 'today' && !state.push) {
-      wrap.classList.add('leaving');
-      setTimeout(function () { render(true); }, 230);
+
+    // A completed task leaves the list, which on its own looks like deletion —
+    // so say what happened, exactly as the swipe does.
+    if (wrap) {
+      flashRow(wrap, 'complete', t.done ? 'Completed!' : 'Reopened', 0, 700);
       return;
     }
     render(true);
