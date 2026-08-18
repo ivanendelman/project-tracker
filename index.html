@@ -35,6 +35,9 @@
     --heat2: oklch(0.78 0.085 220);
     --heat3: oklch(0.66 0.115 220);
     --heat4: oklch(0.55 0.13 220);
+    /* category hues — kept far from warn(30)/good(155)/accent(220) so they never
+       read as overdue or completed at a glance */
+    --cat-buy: oklch(0.52 0.16 300);
     --bar-blur: oklch(0.98 0.003 240 / 0.94);
     --sheet: oklch(0.975 0.003 240);
     --field: oklch(1 0 0);
@@ -64,6 +67,7 @@
       --heat2: oklch(0.47 0.085 220);
       --heat3: oklch(0.61 0.11 220);
       --heat4: oklch(0.76 0.12 220);
+      --cat-buy: oklch(0.76 0.14 300);
       --bar-blur: oklch(0.19 0.008 250 / 0.94);
       --sheet: oklch(0.205 0.008 250);
       --field: oklch(0.26 0.008 250);
@@ -551,7 +555,29 @@
     nTitle: '', nProject: null, nDue: 'today', nShape: 'square',
   };
 
-  const PRI = { high: 'var(--warn)', med: 'var(--accent)', low: 'var(--ink-3)' };
+  /* Colour groups. A task is matched by what its title says it is, so grouping
+     needs no extra tapping. Add an entry here to introduce a new group — order
+     matters, the first match wins. */
+  const CATEGORIES = [
+    {
+      id: 'buy',
+      label: 'Buying',
+      color: 'var(--cat-buy)',
+      // Deliberately narrow: 'get' and 'pick up' catch far too much to be useful.
+      // 'order' excludes "order of ...", where it means sequence, not purchase.
+      test: /\b(?:buy(?:s|ing)?|bought|purchase[sd]?|purchasing|order(?:s|ed|ing)?(?!\s+of\b)|shop(?:s|ping)?|grocer(?:y|ies)|restock|refill)\b/i,
+    },
+  ];
+  function categoryOf(t) {
+    for (let i = 0; i < CATEGORIES.length; i++) {
+      if (CATEGORIES[i].test.test(t.title)) return CATEGORIES[i];
+    }
+    return null;
+  }
+  function rowColor(t) {
+    const c = categoryOf(t);
+    return c ? c.color : 'var(--accent)';
+  }
   const PUSH_SHOW = 2;   // start showing the count once it's a pattern, not a one-off
   const PUSH_NAG = 4;    // and start questioning the task itself
   const SHAPES = ['square', 'circle', 'diamond', 'notch'];
@@ -595,7 +621,7 @@
       '</div>' +
       '<div class="row-flash"></div>' +
       '<div class="row' + (t.done ? ' is-done' : '') + '" data-drag="' + t.id + '">' +
-        '<button class="check' + (t.done ? ' done' : '') + '" style="--c:' + PRI[t.priority] + '" data-toggle="' + t.id + '" aria-label="Toggle ' + esc(t.title) + '">' +
+        '<button class="check' + (t.done ? ' done' : '') + '" style="--c:' + rowColor(t) + '" data-toggle="' + t.id + '" aria-label="Toggle ' + esc(t.title) + '">' +
           '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.2l2.6 2.6L10 3.2"/></svg></button>' +
         '<div class="row-body"><div class="row-title">' + esc(t.title) + '</div>' +
         '<div class="row-meta">' + esc(meta) + pushTag + '</div></div>' +
