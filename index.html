@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>To-Do</title>
+
+<!-- Makes it open full-screen (no Safari bar) when launched from the Home Screen -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="To-Do">
+<meta name="theme-color" content="#6366f1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+
+<style>
+  :root{
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --subtext: #8a8a8e;
+    --accent: #6366f1;
+    --accent2: #10b981;
+    --border: #e5e5ea;
+    --danger: #ff3b30;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #f2f2f7;
+      --subtext: #8e8e93;
+      --border: #2c2c2e;
+    }
+  }
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    overscroll-behavior-y: none;
+  }
+  #app{
+    display:flex;
+    flex-direction:column;
+    height: 100vh;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header{
+    padding: 14px 16px 8px;
+    flex-shrink:0;
+  }
+  h1{
+    margin:0 0 12px;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+  .tabs{
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    padding-bottom:6px;
+    -ms-overflow-style:none;
+    scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{ display:none; }
+  .tab{
+    flex-shrink:0;
+    padding: 8px 14px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--subtext);
+    font-size: 14px;
+    font-weight: 600;
+    white-space:nowrap;
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .tab.active{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .tab .count{
+    font-size:12px;
+    opacity:0.8;
+  }
+  .tab.add{
+    color: var(--accent);
+    background: transparent;
+    border-style: dashed;
+  }
+  main{
+    flex:1;
+    overflow-y:auto;
+    padding: 4px 16px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .empty{
+    text-align:center;
+    color: var(--subtext);
+    margin-top: 60px;
+    font-size: 15px;
+    line-height:1.5;
+  }
+  .task{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 12px;
+    margin-bottom: 8px;
+  }
+  .checkbox{
+    width:24px; height:24px;
+    border-radius:50%;
+    border: 2px solid var(--accent);
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .checkbox.checked{
+    background: var(--accent2);
+    border-color: var(--accent2);
+  }
+  .checkbox svg{ width:14px; height:14px; display:none; }
+  .checkbox.checked svg{ display:block; }
+  .task-text{
+    flex:1;
+    font-size: 16px;
+    line-height:1.35;
+    word-break: break-word;
+  }
+  .task.done .task-text{
+    color: var(--subtext);
+    text-decoration: line-through;
+  }
+  .task-due{
+    font-size:12px;
+    color: var(--subtext);
+    margin-top:2px;
+  }
+  .del{
+    color: var(--subtext);
+    font-size: 20px;
+    padding: 4px 6px;
+    flex-shrink:0;
+  }
+  .section-label{
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    color: var(--subtext);
+    margin: 16px 4px 8px;
+    font-weight:600;
+  }
+  footer{
+    flex-shrink:0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+  .composer{
+    display:flex;
+    gap:8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 6px 6px 6px 14px;
+    align-items:center;
+  }
+  .composer input[type=text]{
+    flex:1;
+    border:none;
+    background:transparent;
+    color: var(--text);
+    font-size:16px;
+    outline:none;
+    padding: 8px 0;
+  }
+  .date-wrap{
+    position: relative;
+    flex-shrink:0;
+  }
+  .date-wrap input[type=date]{
+    position:absolute;
+    inset:0;
+    width:34px;
+    height:34px;
+    border:none;
+    opacity: 0.011;
+  }
+  .icon-btn{
+    width:34px; height:34px;
+    border-radius:50%;
+    border:none;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color: var(--subtext);
+    flex-shrink:0;
+  }
+  .send-btn{
+    background: var(--accent);
+    color:white;
+  }
+  .send-btn:disabled{
+    background: var(--border);
+    color: var(--subtext);
+  }
+  dialog{
+    border:none;
+    border-radius:16px;
+    padding:0;
+    background: var(--card);
+    color: var(--text);
+    width: min(320px, 86vw);
+  }
+  dialog::backdrop{ background: rgba(0,0,0,0.4); }
+  .dialog-body{ padding:20px; }
+  .dialog-body h2{ margin:0 0 14px; font-size:18px; }
+  .dialog-body input{
+    width:100%;
+    padding:10px 12px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size:16px;
+    margin-bottom:14px;
+  }
+  .dialog-actions{
+    display:flex;
+    justify-content:flex-end;
+    gap:10px;
+  }
+  .dialog-actions button{
+    border:none;
+    background:none;
+    color: var(--accent);
+    font-size:16px;
+    font-weight:600;
+    padding: 8px 6px;
+  }
+  .dialog-actions button.danger{ color: var(--danger); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>To-Do</h1>
+    <div class="tabs" id="tabs"></div>
+  </header>
+  <main id="main"></main>
+  <footer>
+    <div class="composer">
+      <div class="date-wrap">
+        <button type="button" class="icon-btn" id="dateBtn" title="Set due date">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+        </button>
+        <input type="date" id="dueInput">
+      </div>
+      <input type="text" id="taskInput" placeholder="Add a task…" autocomplete="off">
+      <button class="icon-btn send-btn" id="addBtn" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+  </footer>
+</div>
+
+<dialog id="catDialog">
+  <div class="dialog-body">
+    <h2 id="catDialogTitle">New category</h2>
+    <input type="text" id="catNameInput" placeholder="Category name" maxlength="24">
+    <div class="dialog-actions">
+      <button class="danger" id="catDeleteBtn" style="display:none;">Delete</button>
+      <button id="catCancelBtn">Cancel</button>
+      <button id="catSaveBtn">Save</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const STORAGE_KEY = "todo_app_data_v1";
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {
+    categories: [
+      {id: uid(), name: "Work", tasks: []},
+      {id: uid(), name: "Home", tasks: []},
+      {id: uid(), name: "Errands", tasks: []},
+    ],
+    activeId: null
+  };
+}
+
+let data = loadData();
+if(!data.activeId && data.categories.length){ data.activeId = data.categories[0].id; }
+
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function activeCategory(){
+  return data.categories.find(c => c.id === data.activeId) || data.categories[0];
+}
+
+const tabsEl = document.getElementById("tabs");
+const mainEl = document.getElementById("main");
+const taskInput = document.getElementById("taskInput");
+const addBtn = document.getElementById("addBtn");
+const dueInput = document.getElementById("dueInput");
+const dateBtn = document.getElementById("dateBtn");
+
+function renderTabs(){
+  tabsEl.innerHTML = "";
+  data.categories.forEach(cat => {
+    const open = cat.tasks.filter(t => !t.done).length;
+    const el = document.createElement("div");
+    el.className = "tab" + (cat.id === data.activeId ? " active" : "");
+    el.innerHTML = `<span>${escapeHtml(cat.name)}</span>` + (open ? `<span class="count">${open}</span>` : "");
+    el.addEventListener("click", () => { data.activeId = cat.id; save(); render(); });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); openCatDialog(cat); });
+    let pressTimer;
+    el.addEventListener("touchstart", () => { pressTimer = setTimeout(() => openCatDialog(cat), 550); });
+    el.addEventListener("touchend", () => clearTimeout(pressTimer));
+    el.addEventListener("touchmove", () => clearTimeout(pressTimer));
+    tabsEl.appendChild(el);
+  });
+  const addTab = document.createElement("div");
+  addTab.className = "tab add";
+  addTab.textContent = "+ Category";
+  addTab.addEventListener("click", () => openCatDialog(null));
+  tabsEl.appendChild(addTab);
+}
+
+function escapeHtml(s){
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function fmtDate(iso){
+  if(!iso) return "";
+  const d = new Date(iso + "T00:00:00");
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diff = Math.round((d - today) / 86400000);
+  if(diff === 0) return "Today";
+  if(diff === 1) return "Tomorrow";
+  if(diff < 0) return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}) + " (overdue)";
+  return d.toLocaleDateString(undefined, {month:"short", day:"numeric"});
+}
+
+function render(){
+  renderTabs();
+  const cat = activeCategory();
+  mainEl.innerHTML = "";
+  if(!cat){ return; }
+
+  const open = cat.tasks.filter(t => !t.done);
+  const done = cat.tasks.filter(t => t.done);
+
+  if(cat.tasks.length === 0){
+    mainEl.innerHTML = `<div class="empty">No tasks in ${escapeHtml(cat.name)} yet.<br>Add one below.</div>`;
+    return;
+  }
+
+  open.sort((a,b) => (a.due||"9999").localeCompare(b.due||"9999"));
+
+  open.forEach(t => mainEl.appendChild(renderTask(t, cat)));
+
+  if(done.length){
+    const label = document.createElement("div");
+    label.className = "section-label";
+    label.textContent = "Completed";
+    mainEl.appendChild(label);
+    done.forEach(t => mainEl.appendChild(renderTask(t, cat)));
+  }
+}
+
+function renderTask(t, cat){
+  const row = document.createElement("div");
+  row.className = "task" + (t.done ? " done" : "");
+
+  const cb = document.createElement("div");
+  cb.className = "checkbox" + (t.done ? " checked" : "");
+  cb.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>`;
+  cb.addEventListener("click", () => { t.done = !t.done; save(); render(); });
+
+  const textWrap = document.createElement("div");
+  textWrap.style.flex = "1";
+  const text = document.createElement("div");
+  text.className = "task-text";
+  text.textContent = t.text;
+  textWrap.appendChild(text);
+  if(t.due){
+    const due = document.createElement("div");
+    due.className = "task-due";
+    due.textContent = fmtDate(t.due);
+    textWrap.appendChild(due);
+  }
+
+  const del = document.createElement("div");
+  del.className = "del";
+  del.textContent = "×";
+  del.addEventListener("click", () => {
+    cat.tasks = cat.tasks.filter(x => x.id !== t.id);
+    save(); render();
+  });
+
+  row.appendChild(cb);
+  row.appendChild(textWrap);
+  row.appendChild(del);
+  return row;
+}
+
+taskInput.addEventListener("input", () => {
+  addBtn.disabled = taskInput.value.trim().length === 0;
+});
+
+function addTask(){
+  const text = taskInput.value.trim();
+  if(!text) return;
+  const cat = activeCategory();
+  cat.tasks.push({ id: uid(), text, done:false, due: dueInput.value || null });
+  taskInput.value = "";
+  dueInput.value = "";
+  addBtn.disabled = true;
+  save(); render();
+  taskInput.focus();
+}
+
+addBtn.addEventListener("click", addTask);
+taskInput.addEventListener("keydown", (e) => { if(e.key === "Enter") addTask(); });
+dateBtn.addEventListener("click", () => dueInput.showPicker ? dueInput.showPicker() : dueInput.focus());
+dueInput.addEventListener("change", () => {
+  dateBtn.style.color = dueInput.value ? "var(--accent)" : "var(--subtext)";
+});
+
+// Category dialog
+const catDialog = document.getElementById("catDialog");
+const catNameInput = document.getElementById("catNameInput");
+const catDialogTitle = document.getElementById("catDialogTitle");
+const catDeleteBtn = document.getElementById("catDeleteBtn");
+let editingCat = null;
+
+function openCatDialog(cat){
+  editingCat = cat;
+  catNameInput.value = cat ? cat.name : "";
+  catDialogTitle.textContent = cat ? "Edit category" : "New category";
+  catDeleteBtn.style.display = cat ? "inline-block" : "none";
+  catDialog.showModal();
+  setTimeout(() => catNameInput.focus(), 50);
+}
+
+document.getElementById("catCancelBtn").addEventListener("click", () => catDialog.close());
+document.getElementById("catSaveBtn").addEventListener("click", () => {
+  const name = catNameInput.value.trim();
+  if(!name) return;
+  if(editingCat){
+    editingCat.name = name;
+  } else {
+    const c = {id: uid(), name, tasks: []};
+    data.categories.push(c);
+    data.activeId = c.id;
+  }
+  save(); render();
+  catDialog.close();
+});
+catDeleteBtn.addEventListener("click", () => {
+  if(!editingCat) return;
+  if(data.categories.length <= 1){ alert("You need at least one category."); return; }
+  data.categories = data.categories.filter(c => c.id !== editingCat.id);
+  if(data.activeId === editingCat.id){ data.activeId = data.categories[0].id; }
+  save(); render();
+  catDialog.close();
+});
+
+render();
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js");
+  });
+}
+</script>
+</body>
+</html>
