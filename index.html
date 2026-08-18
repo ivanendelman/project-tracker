@@ -187,6 +187,7 @@
   }
   .row.dragging { transition: none; }
   .row-wrap.flashing .row { opacity: 0; }
+  .row-wrap.leaving { transition: opacity 0.22s ease; opacity: 0; }
   .check {
     width: 22px; height: 22px; border-radius: 999px; flex-shrink: 0; padding: 0;
     border: 2px solid var(--c); background: transparent; cursor: pointer;
@@ -576,7 +577,9 @@
   /* ---------------- screens ---------------- */
   function viewToday() {
     const overdue = data.tasks.filter((t) => !t.done && taskOff(t) !== null && taskOff(t) < 0).sort((a, b) => taskOff(a) - taskOff(b));
-    const todays = data.tasks.filter((t) => taskOff(t) === 0).sort((a, b) => a.done - b.done);
+    // completed work leaves this screen entirely — the Calendar day view is the record
+    const todays = data.tasks.filter((t) => taskOff(t) === 0 && !t.done);
+    const clearedToday = data.tasks.filter((t) => taskOff(t) === 0 && t.done).length;
     const undated = data.tasks.filter((t) => !t.done && t.due === null);
     const openCount = data.tasks.filter((t) => !t.done && taskOff(t) !== null && taskOff(t) <= 0).length;
 
@@ -591,7 +594,10 @@
       (overdue.length ? '<div class="sec-label warn">Overdue <span class="n">' + overdue.length + '</span></div>' +
         cardOf(overdue.map((t) => rowHTML(t, { showShape: true })).join('')) : '') +
       '<div class="sec-label">Today <span class="n">' + todays.length + '</span></div>' +
-      cardOf(todays.map((t) => rowHTML(t, { showShape: true })).join(''), 'Nothing due today.<br>Tap + to add something.') +
+      cardOf(todays.map((t) => rowHTML(t, { showShape: true })).join(''),
+        clearedToday
+          ? 'All clear — ' + clearedToday + ' done today.<br>Completed items live in the Calendar.'
+          : 'Nothing due today.<br>Tap + to add something.') +
       (undated.length ? '<div class="sec-label">No date <span class="n">' + undated.length + '</span></div>' +
         cardOf(undated.map((t) => rowHTML(t, { showShape: true })).join('')) : '') +
     '</div>';
@@ -613,7 +619,10 @@
       cells += '<button class="cal-cell' + (off === 0 ? ' today' : '') + (off === state.selDay ? ' sel' : '') + '" data-day="' + off + '">' +
         '<span class="cal-n">' + d + '</span><span class="cal-dots">' + dots + '</span></button>';
     }
-    const sel = data.tasks.filter((t) => taskOff(t) === state.selDay).sort((a, b) => a.done - b.done);
+    // this view keeps completed items, so any day doubles as a record of what got done
+    const sel = data.tasks.filter((t) => taskOff(t) === state.selDay);
+    const selOpen = sel.filter((t) => !t.done);
+    const selDone = sel.filter((t) => t.done);
 
     return '<div class="pad">' +
       '<div class="cal-head"><h1 class="lt-title plain cal-title">' + esc(shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })) + '</h1>' +
@@ -622,8 +631,13 @@
         '<button class="cal-arrow" data-month="1" aria-label="Next month"><svg width="9" height="15" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
       '</div></div>' +
       '<div class="cal-grid">' + cells + '</div>' +
-      '<div class="sec-label">' + esc(dayHeading(state.selDay)) + ' <span class="n">' + sel.length + '</span></div>' +
-      cardOf(sel.map((t) => rowHTML(t, { showShape: true })).join(''), 'Nothing scheduled') +
+      '<div class="sec-label">' + esc(dayHeading(state.selDay)) + ' <span class="n">' + selOpen.length + '</span></div>' +
+      cardOf(selOpen.map((t) => rowHTML(t, { showShape: true })).join(''),
+        selDone.length ? 'Nothing left — all done.' : 'Nothing scheduled') +
+      (selDone.length
+        ? '<div class="sec-label">Completed <span class="n">' + selDone.length + '</span></div>' +
+          cardOf(selDone.map((t) => rowHTML(t, { showShape: true })).join(''))
+        : '') +
     '</div>';
   }
 
@@ -953,11 +967,19 @@
 
   /* ---------------- actions ---------------- */
   function toggleTask(id) {
-    const t = data.tasks.filter((x) => x.id === id)[0];
+    const t = taskById(id);
     if (!t) return;
     t.done = !t.done;
     bump(t.done ? 1 : -1);   // streaks and charts are earned, not seeded
-    save(); render(true);
+    save();
+    // on Today a completed task leaves the list, so fade it instead of blinking out
+    const wrap = document.querySelector('.row-wrap[data-row="' + id + '"]');
+    if (t.done && wrap && state.tab === 'today' && !state.push) {
+      wrap.classList.add('leaving');
+      setTimeout(function () { render(true); }, 230);
+      return;
+    }
+    render(true);
   }
   function deleteTask(id) {
     const t = taskById(id);
